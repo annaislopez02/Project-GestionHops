@@ -272,16 +272,36 @@ export default function App() {
             </div>
           )}
 
-          {/* KPIs superiores */}
-          <KpiCards
-            totalInsumos={dispositivos.length}
-            movimientosDelDia={movimientosDelDia}
-            totalStockCritico={stockCritico.length}
-            totalVencimientos={vencimientos.length}
-            isLoading={isLoadingData}
-            onOpenStockCriticoModal={() => setActiveAlertModal('stock-critico')}
-            onOpenVencimientosModal={() => setActiveAlertModal('vencimientos')}
-          />
+          {/* KPIs superiores + acceso rápido a Activos */}
+          <div className="space-y-2">
+            <KpiCards
+              totalInsumos={dispositivos.length}
+              movimientosDelDia={movimientosDelDia}
+              totalStockCritico={stockCritico.length}
+              totalVencimientos={vencimientos.length}
+              isLoading={isLoadingData}
+              onOpenStockCriticoModal={() =>
+                setActiveAlertModal('stock-critico')
+              }
+              onOpenVencimientosModal={() =>
+                setActiveAlertModal('vencimientos')
+              }
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActiveAlertModal('activos')}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C81] hover:text-[#0B3B66] px-2 py-1 rounded-md hover:bg-sky-50 transition-colors"
+              >
+                <span>
+                  Ver monitor completo: Críticos ({stockCritico.length}) · Por
+                  vencer ({vencimientos.length}) · Activos ({dispositivos.length}
+                  ) →
+                </span>
+              </button>
+            </div>
+          </div>
 
           {/* Vista activa */}
           {activeView === 'operacion' && (
@@ -320,6 +340,7 @@ export default function App() {
         modalType={activeAlertModal}
         stockCritico={stockCritico}
         vencimientos={vencimientos}
+        dispositivos={dispositivos}
         onClose={() => setActiveAlertModal(null)}
       />
     </div>
