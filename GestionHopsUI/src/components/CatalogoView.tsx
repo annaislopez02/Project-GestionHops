@@ -21,12 +21,24 @@ interface CatalogoViewProps {
   onCatalogChanged: () => Promise<void>;
 }
 
-const EMPTY_FORM: DispositivoPayload = {
-  codigo_gs1: '',
+interface CatalogoFormState {
+  codigo_deis: string;
+  nombre: string;
+  categoria: string;
+  stock_minimo: number;
+}
+
+const EMPTY_FORM: CatalogoFormState = {
+  codigo_deis: '',
   nombre: '',
   categoria: '',
   stock_minimo: 10,
 };
+
+function extractCodigoDeis(nombre: string): string {
+  const match = nombre.match(/DEIS-(?:INS|MED)-\d+/i);
+  return match ? match[0].toUpperCase() : 'DEIS-CLIN';
+}
 
 export const CatalogoView: React.FC<CatalogoViewProps> = ({
   dispositivos,
@@ -42,7 +54,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
   // Modal Crear / Editar
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Dispositivo | null>(null);
-  const [formData, setFormData] = useState<DispositivoPayload>(EMPTY_FORM);
+  const [formData, setFormData] = useState<CatalogoFormState>(EMPTY_FORM);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -71,7 +83,6 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
       if (!q) return true;
       return (
         item.nombre.toLowerCase().includes(q) ||
-        item.codigo_gs1.toLowerCase().includes(q) ||
         item.categoria.toLowerCase().includes(q)
       );
     });
@@ -89,7 +100,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
     if (!canEdit) return;
     setEditingItem(item);
     setFormData({
-      codigo_gs1: item.codigo_gs1,
+      codigo_deis: extractCodigoDeis(item.nombre),
       nombre: item.nombre,
       categoria: item.categoria,
       stock_minimo: item.stock_minimo,
@@ -103,8 +114,8 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
     if (!canEdit) return;
     setFormError(null);
 
-    if (!formData.codigo_gs1.trim() || !formData.nombre.trim() || !formData.categoria.trim()) {
-      setFormError('Complete código GS1, nombre y categoría del dispositivo.');
+    if (!formData.nombre.trim() || !formData.categoria.trim()) {
+      setFormError('Complete el nombre clínico y la categoría del ítem.');
       return;
     }
 
@@ -114,9 +125,17 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
       return;
     }
 
+    let nombreFinal = formData.nombre.trim();
+    const deisLimpio = formData.codigo_deis.trim().toUpperCase();
+    if (deisLimpio && !nombreFinal.toUpperCase().includes(deisLimpio)) {
+      nombreFinal = `${nombreFinal} [${deisLimpio}]`;
+    }
+
     const payload: DispositivoPayload = {
-      codigo_gs1: formData.codigo_gs1.trim(),
-      nombre: formData.nombre.trim(),
+      codigo_gs1: editingItem
+        ? editingItem.codigo_gs1
+        : `010780465${Date.now().toString().slice(-7)}`,
+      nombre: nombreFinal,
       categoria: formData.categoria.trim(),
       stock_minimo: stockMin,
     };
@@ -162,7 +181,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
             <strong className="font-semibold text-slate-900">
               Modo lectura clínica ({userRole}):
             </strong>{' '}
-            la creación, edición y eliminación de dispositivos del catálogo está
+            la creación, edición y eliminación de ítems del catálogo está
             habilitada exclusivamente para perfiles <strong>ADMIN</strong> o{' '}
             <strong>JEFE_BODEGA</strong>.
           </span>
@@ -170,7 +189,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
       )}
 
       <section
-        aria-label="Catálogo maestro de dispositivos médicos"
+        aria-label="Catálogo maestro de insumos y medicamentos"
         className="bg-white border border-slate-200 rounded-xl overflow-hidden"
       >
         {/* Barra superior de filtros y acción RBAC */}
@@ -185,8 +204,8 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                 type="search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Buscar por nombre o código GS1..."
-                aria-label="Buscar dispositivos médicos"
+                placeholder="Buscar por nombre, código DEIS o registro ISP..."
+                aria-label="Buscar insumos y medicamentos"
                 className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#0F4C81] focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
               />
             </div>
@@ -213,12 +232,12 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
               className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B66] text-xs font-semibold text-white transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Nuevo Dispositivo</span>
+              <span>Nuevo Ítem</span>
             </button>
           )}
         </div>
 
-        {/* Tabla del catálogo */}
+        {/* Tabla del catálogo bajo Norma DEIS */}
         {isLoading ? (
           <div className="p-5 space-y-3">
             {Array.from({ length: 5 }).map((_, idx) => (
@@ -235,11 +254,11 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
               aria-hidden="true"
             />
             <p className="text-sm font-semibold text-slate-900">
-              No se encontraron dispositivos médicos
+              No se encontraron insumos ni medicamentos
             </p>
             <p className="mt-1 text-xs text-slate-500">
               {dispositivos.length === 0
-                ? 'Aún no hay insumos registrados en el catálogo institucional.'
+                ? 'Aún no hay ítems registrados en el catálogo institucional.'
                 : 'Ajuste los filtros de búsqueda para ver otros resultados.'}
             </p>
             {canEdit && dispositivos.length === 0 && (
@@ -249,7 +268,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                 className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F4C81] hover:bg-[#0B3B66] text-xs font-semibold text-white"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Registrar Primer Dispositivo</span>
+                <span>Registrar Primer Ítem</span>
               </button>
             )}
           </div>
@@ -258,8 +277,8 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
-                  <th className="py-3 px-5">Código GS1</th>
-                  <th className="py-3 px-5">Nombre del Dispositivo</th>
+                  <th className="py-3 px-5">Código DEIS</th>
+                  <th className="py-3 px-5">Nombre del Insumo / Medicamento</th>
                   <th className="py-3 px-5">Categoría</th>
                   <th className="py-3 px-5 text-right">Stock Mínimo</th>
                   {canEdit && (
@@ -273,8 +292,8 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                     key={item.id}
                     className="hover:bg-slate-50/80 transition-colors"
                   >
-                    <td className="py-3 px-5 font-mono text-xs font-medium text-slate-700 whitespace-nowrap">
-                      {item.codigo_gs1}
+                    <td className="py-3 px-5 font-mono text-xs font-semibold text-[#0F4C81] whitespace-nowrap">
+                      {extractCodigoDeis(item.nombre)}
                     </td>
                     <td className="py-3 px-5 font-semibold text-slate-900">
                       {item.nombre}
@@ -320,7 +339,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
         )}
       </section>
 
-      {/* Modal Crear / Editar Dispositivo (solo ADMIN / JEFE_BODEGA) */}
+      {/* Modal Crear / Editar Ítem (solo ADMIN / JEFE_BODEGA) */}
       {canEdit && isFormOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50"
@@ -335,8 +354,8 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                 className="text-base font-bold text-slate-900"
               >
                 {editingItem
-                  ? 'Editar Dispositivo Médico'
-                  : 'Nuevo Dispositivo Médico'}
+                  ? 'Editar Insumo / Medicamento'
+                  : 'Nuevo Insumo / Medicamento'}
               </h2>
               <button
                 type="button"
@@ -364,23 +383,22 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
 
               <div>
                 <label
-                  htmlFor="device-gs1"
+                  htmlFor="device-deis"
                   className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  Código GS1 <span className="text-rose-600">*</span>
+                  Código DEIS Institucional
                 </label>
                 <input
-                  id="device-gs1"
+                  id="device-deis"
                   type="text"
-                  required
-                  value={formData.codigo_gs1}
+                  value={formData.codigo_deis}
                   onChange={(e) =>
                     setFormData((prev) => ({
                       ...prev,
-                      codigo_gs1: e.target.value,
+                      codigo_deis: e.target.value,
                     }))
                   }
-                  placeholder="Ej: 7801234567890"
+                  placeholder="Ej: DEIS-INS-0104 o DEIS-MED-1001"
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-mono text-slate-900 focus:border-[#0F4C81] focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
                 />
               </div>
@@ -390,7 +408,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                   htmlFor="device-nombre"
                   className="block text-xs font-semibold text-slate-700 mb-1.5"
                 >
-                  Nombre Clínico <span className="text-rose-600">*</span>
+                  Nombre Clínico y Registro ISP <span className="text-rose-600">*</span>
                 </label>
                 <input
                   id="device-nombre"
@@ -400,7 +418,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, nombre: e.target.value }))
                   }
-                  placeholder="Ej: Catéter Venoso Periférico 20G"
+                  placeholder="Ej: Cloruro de Sodio 0.9% 500ml [DEIS-MED-1001 | ISP F-11240/21]"
                   className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-[#0F4C81] focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
                 />
               </div>
@@ -411,7 +429,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                     htmlFor="device-categoria"
                     className="block text-xs font-semibold text-slate-700 mb-1.5"
                   >
-                    Categoría <span className="text-rose-600">*</span>
+                    Categoría / Clase ISP <span className="text-rose-600">*</span>
                   </label>
                   <input
                     id="device-categoria"
@@ -424,7 +442,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                         categoria: e.target.value,
                       }))
                     }
-                    placeholder="Ej: Insumos Vasculares"
+                    placeholder="Ej: Fármaco Parenteral - Sueroterapia"
                     className="w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-[#0F4C81] focus:outline-none focus:ring-2 focus:ring-[#0F4C81]/20"
                   />
                 </div>
@@ -471,7 +489,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                     <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                   )}
                   <span>
-                    {editingItem ? 'Guardar Cambios' : 'Crear Dispositivo'}
+                    {editingItem ? 'Guardar Cambios' : 'Crear Ítem'}
                   </span>
                 </button>
               </div>
@@ -497,8 +515,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
             </h2>
             <p className="text-sm text-slate-600">
               ¿Está seguro que desea eliminar{' '}
-              <strong className="text-slate-900">{deletingItem.nombre}</strong>{' '}
-              (<span className="font-mono">{deletingItem.codigo_gs1}</span>)?
+              <strong className="text-slate-900">{deletingItem.nombre}</strong>?
             </p>
 
             {deleteError && (
@@ -531,7 +548,7 @@ export const CatalogoView: React.FC<CatalogoViewProps> = ({
                 {isDeleting && (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                 )}
-                <span>Eliminar Dispositivo</span>
+                <span>Eliminar Ítem</span>
               </button>
             </div>
           </div>

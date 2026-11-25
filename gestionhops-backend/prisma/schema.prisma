@@ -1,8 +1,6 @@
 // This is your Prisma schema file,
 // learn more about it in the docs: https://pris.ly/d/prisma-schema
 
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -13,18 +11,20 @@ datasource db {
 }
 
 model Usuario {
-  id            Int          @id @default(autoincrement())
-  rut           String       @unique
-  nombre        String
-  rol           String       // ADMIN, JEFE_BODEGA, CLINICO
-  password_hash String
-  movimientos   Movimiento[]
+  id               Int          @id @default(autoincrement())
+  rut              String       @unique
+  nombre           String
+  rol              String       // ADMIN, JEFE_BODEGA, CLINICO
+  servicio_clinico String?      // Ej: "Pabellón Quirúrgico", "UCI", "Bodega Central" (para vista acotada al ingresar)
+  password_hash    String
+  movimientos      Movimiento[]
 }
 
 model Bodega {
   id                 Int          @id @default(autoincrement())
   nombre             String
   tipo               String       // CENTRAL, PERIFERICA
+  codigo_deis_unidad String?      // Código DEIS del establecimiento / unidad clínica
   gaveta_inteligente Boolean      @default(false)
   inventarios        Inventario[]
   movimientosOrigen  Movimiento[] @relation("BodegaOrigen")
@@ -34,8 +34,9 @@ model Bodega {
 model Dispositivo {
   id           Int          @id @default(autoincrement())
   codigo_gs1   String       @unique
+  codigo_deis  String?      @unique // Norma Técnica de Codificación DEIS / MINSAL / CENABAST
   nombre       String
-  categoria    String
+  categoria    String       // Ej: SUTURAS, IMPLANTES, VIA_AEREA, CURACION_AVANZADA, FARMACOS_SUEROS
   stock_minimo Int          @default(0)
   inventarios  Inventario[]
   movimientos  Movimiento[]
@@ -48,21 +49,25 @@ model Inventario {
   cantidad_actual   Int       @default(0)
   fecha_vencimiento DateTime?
   lote              String?
+  estado            String    @default("DISPONIBLE") // DISPONIBLE, POR_VENCER, STOCK_CRITICO, CUARENTENA_ISP, VENCIDO
 
   bodega      Bodega      @relation(fields: [bodega_id], references: [id])
   dispositivo Dispositivo @relation(fields: [dispositivo_id], references: [id])
 
-  @@unique([bodega_id, dispositivo_id, lote]) 
+  @@unique([bodega_id, dispositivo_id, lote])
 }
 
 model Movimiento {
   id                Int      @id @default(autoincrement())
   usuario_id        Int
   dispositivo_id    Int
-  bodega_origen_id  Int?     
-  bodega_destino_id Int?     
-  tipo_movimiento   String   // INGRESO, SALIDA, TRASPASO
+  bodega_origen_id  Int?
+  bodega_destino_id Int?
+  tipo_movimiento   String   // INGRESO, SALIDA, TRASPASO, SALIDA_PACIENTE
   cantidad          Int
+  lote              String?  // Lote específico movido para reconstruir el trayecto gráfico exacto
+  rut_paciente      String?  // Trazabilidad clínica al paciente (sin datos sensibles de ficha)
+  episodio_clinico  String?  // N° Ficha, Episodio, Pabellón o Cama UCI donde se aplicó
   fecha_hora        DateTime @default(now())
   observacion       String?
 
