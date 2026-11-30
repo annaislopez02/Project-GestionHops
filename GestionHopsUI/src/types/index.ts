@@ -21,9 +21,12 @@ export interface LoginResponse {
 export interface Dispositivo {
   id: number;
   codigo_gs1: string;
+  codigo_deis?: string;
   nombre: string;
   categoria: string;
   stock_minimo: number;
+  stock_actual?: number;
+  unidad_medida?: string;
 }
 
 export interface DispositivoPayload {
@@ -107,4 +110,9 @@ export interface AlertaVencimiento {
   cantidad?: number;
 }
 
-export type DashboardView = 'operacion' | 'catalogo' | 'bodegas';
+export type DashboardView =
+  | 'operacion'
+  | 'catalogo'
+  | 'bodegas'
+  | 'solicitud-clinica'
+  | 'compras-publicas';

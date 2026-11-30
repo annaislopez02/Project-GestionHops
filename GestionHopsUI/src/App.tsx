@@ -12,6 +12,8 @@ import {
 import { AlertsModal, type AlertModalType } from './components/AlertsModal';
 import { BodegasView } from './components/BodegasView';
 import { CatalogoView } from './components/CatalogoView';
+import { ClinicoSolicitudView } from './components/ClinicoSolicitudView';
+import { ComprasPublicasView } from './components/ComprasPublicasView';
 import {
   HeaderBar,
   type ApiConnectionStatus,
@@ -30,12 +32,24 @@ import type {
   Movimiento,
 } from './types';
 import {
+  canManageCatalog,
   clearStoredToken,
   decodeJwt,
   getStoredToken,
   isTokenExpired,
   setStoredToken,
 } from './utils/jwt';
+
+function getDefaultViewForUser(user: JwtPayload): DashboardView {
+  const hasWriteAccess = canManageCatalog(user.rol);
+  const roleNormalized = String(user.rol || '').toUpperCase();
+  const isClinical =
+    !hasWriteAccess &&
+    ['CLINICO', 'ENFERMERIA', 'MEDICO', 'TECNOLOGO', 'MATRONA', 'USER'].includes(
+      roleNormalized
+    );
+  return isClinical ? 'solicitud-clinica' : 'operacion';
+}
 
 function initializeSession(): { token: string; user: JwtPayload } | null {
   const token = getStoredToken();
@@ -57,7 +71,10 @@ export default function App() {
     string | null
   >(null);
 
-  const [activeView, setActiveView] = useState<DashboardView>('operacion');
+  const [activeView, setActiveView] = useState<DashboardView>(() => {
+    const initial = initializeSession();
+    return initial ? getDefaultViewForUser(initial.user) : 'operacion';
+  });
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Datos sincronizados con NestJS API
@@ -215,7 +232,7 @@ export default function App() {
     setStoredToken(token);
     setSessionExpiredMessage(null);
     setSession({ token, user });
-    setActiveView('operacion');
+    setActiveView(getDefaultViewForUser(user));
   };
 
   if (!session) {
@@ -226,6 +243,8 @@ export default function App() {
       />
     );
   }
+
+  const isClinicalUser = getDefaultViewForUser(session.user) === 'solicitud-clinica';
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex">
@@ -272,39 +291,48 @@ export default function App() {
             </div>
           )}
 
-          {/* KPIs superiores + acceso rápido a Activos */}
-          <div className="space-y-2">
-            <KpiCards
-              totalInsumos={dispositivos.length}
-              movimientosDelDia={movimientosDelDia}
-              totalStockCritico={stockCritico.length}
-              totalVencimientos={vencimientos.length}
-              isLoading={isLoadingData}
-              onOpenStockCriticoModal={() =>
-                setActiveAlertModal('stock-critico')
-              }
-              onOpenVencimientosModal={() =>
-                setActiveAlertModal('vencimientos')
-              }
-            />
+          {/* KPIs superiores solo para perfiles de Bodega / Administración */}
+          {!isClinicalUser && (
+            <div className="space-y-2">
+              <KpiCards
+                totalInsumos={dispositivos.length}
+                movimientosDelDia={movimientosDelDia}
+                totalStockCritico={stockCritico.length}
+                totalVencimientos={vencimientos.length}
+                isLoading={isLoadingData}
+                onOpenStockCriticoModal={() =>
+                  setActiveAlertModal('stock-critico')
+                }
+                onOpenVencimientosModal={() =>
+                  setActiveAlertModal('vencimientos')
+                }
+              />
 
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setActiveAlertModal('activos')}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C81] hover:text-[#0B3B66] px-2 py-1 rounded-md hover:bg-sky-50 transition-colors"
-              >
-                <span>
-                  Ver monitor completo: Críticos ({stockCritico.length}) · Por
-                  vencer ({vencimientos.length}) · Activos ({dispositivos.length}
-                  ) →
-                </span>
-              </button>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveAlertModal('activos')}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F4C81] hover:text-[#0B3B66] px-2 py-1 rounded-md hover:bg-sky-50 transition-colors"
+                >
+                  <span>
+                    Ver monitor completo: Críticos ({stockCritico.length}) · Por
+                    vencer ({vencimientos.length}) · Activos ({dispositivos.length}
+                    ) →
+                  </span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Vista activa */}
-          {activeView === 'operacion' && (
+          {/* Vista activa según rol */}
+          {activeView === 'solicitud-clinica' && (
+            <ClinicoSolicitudView
+              dispositivos={dispositivos}
+              userName={session.user.nombre || session.user.rut}
+            />
+          )}
+
+          {activeView === 'operacion' && !isClinicalUser && (
             <OperacionView
               dispositivos={dispositivos}
               bodegas={bodegas}
@@ -324,7 +352,7 @@ export default function App() {
             />
           )}
 
-          {activeView === 'bodegas' && (
+          {activeView === 'bodegas' && !isClinicalUser && (
             <BodegasView
               bodegas={bodegas}
               movimientos={movimientos}
@@ -332,6 +360,10 @@ export default function App() {
               isLoading={isLoadingData}
               onBodegaCreated={loadDashboardData}
             />
+          )}
+
+          {activeView === 'compras-publicas' && !isClinicalUser && (
+            <ComprasPublicasView dispositivos={dispositivos} />
           )}
         </main>
       </div>
