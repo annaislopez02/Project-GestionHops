@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
+  CalendarClock,
   Loader2,
   MapPin,
+  PackageCheck,
   Plus,
   Search,
   Warehouse,
@@ -20,11 +23,66 @@ interface BodegasViewProps {
   onBodegaCreated: () => Promise<void>;
 }
 
+interface LoteFefoItem {
+  id: string;
+  dispositivo: string;
+  codigoGs1: string;
+  bodegaNombre: string;
+  lote: string;
+  fechaVencimiento: string;
+  stockDisponible: number;
+}
+
 const EMPTY_BODEGA: BodegaPayload = {
   nombre: '',
   tipo: '',
   ubicacion: '',
 };
+
+const LOTES_BASE_BODEGA: LoteFefoItem[] = [
+  {
+    id: 'LOT-001',
+    dispositivo: 'Catéter Venoso Central Triple Lumen 7Fr',
+    codigoGs1: '01078046501234561727011510L25B4',
+    bodegaNombre: 'Bodega Central',
+    lote: 'L25B4',
+    fechaVencimiento: '2027-01-15',
+    stockDisponible: 24,
+  },
+  {
+    id: 'LOT-002',
+    dispositivo: 'Catéter Venoso Central Triple Lumen 7Fr',
+    codigoGs1: '01078046501234561727083010L26A9',
+    bodegaNombre: 'Bodega Central',
+    lote: 'L26A9',
+    fechaVencimiento: '2027-08-30',
+    stockDisponible: 65,
+  },
+  {
+    id: 'LOT-003',
+    dispositivo: 'Sutura Ácido Poliglicólico 3-0 Aguja Reverso Cortante',
+    codigoGs1: '01078046509876541727022010S87C2',
+    bodegaNombre: 'Bodega Central',
+    lote: 'S87C2',
+    fechaVencimiento: '2027-02-20',
+    stockDisponible: 40,
+  },
+  {
+    id: 'LOT-004',
+    dispositivo: 'Set Infusión Bomba Volumétrica Fotosensible',
+    codigoGs1: '01078046505544331727112010V14C2',
+    bodegaNombre: 'Bodega Central',
+    lote: 'V14C2',
+    fechaVencimiento: '2027-11-20',
+    stockDisponible: 110,
+  },
+];
+
+function calcularDiasRestantes(fechaIso: string): number {
+  const hoy = new Date();
+  const venc = new Date(`${fechaIso}T00:00:00`);
+  return Math.ceil((venc.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24));
+}
 
 export const BodegasView: React.FC<BodegasViewProps> = ({
   bodegas,
@@ -40,6 +98,7 @@ export const BodegasView: React.FC<BodegasViewProps> = ({
   const [formData, setFormData] = useState<BodegaPayload>(EMPTY_BODEGA);
   const [isSaving, setIsSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [bodegaFiltroFefo, setBodegaFiltroFefo] = useState<string>('TODAS');
 
   // Conteo real de movimientos asociados por bodega
   const movementCountByBodega = useMemo(() => {
@@ -54,6 +113,27 @@ export const BodegasView: React.FC<BodegasViewProps> = ({
     });
     return counts;
   }, [movimientos]);
+
+  // Ordenamiento FEFO (First Expired, First Out): lote más próximo a vencer primero
+  const lotesOrdenadosFefo = useMemo(() => {
+    const lista =
+      bodegaFiltroFefo === 'TODAS'
+        ? LOTES_BASE_BODEGA
+        : LOTES_BASE_BODEGA.filter(
+            (l) => l.bodegaNombre.toLowerCase() === bodegaFiltroFefo.toLowerCase()
+          );
+
+    return [...lista].sort(
+      (a, b) =>
+        new Date(a.fechaVencimiento).getTime() -
+        new Date(b.fechaVencimiento).getTime()
+    );
+  }, [bodegaFiltroFefo]);
+
+  const loteSugeridoPrimero = useMemo(
+    () => lotesOrdenadosFefo.find((l) => l.stockDisponible > 0) ?? null,
+    [lotesOrdenadosFefo]
+  );
 
   const filteredBodegas = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -103,7 +183,8 @@ export const BodegasView: React.FC<BodegasViewProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
+      {/* Directorio de Bodegas */}
       <section
         aria-label="Directorio de bodegas hospitalarias"
         className="bg-white border border-slate-200 rounded-xl overflow-hidden"
@@ -219,6 +300,143 @@ export const BodegasView: React.FC<BodegasViewProps> = ({
             })}
           </div>
         )}
+      </section>
+
+      {/* Tabla de Lotes con Prioridad Visual FEFO */}
+      <section
+        aria-label="Control de lotes y prioridad de despacho FEFO"
+        className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+      >
+        <div className="p-5 border-b border-slate-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <div className="flex items-center gap-2">
+              <CalendarClock className="w-5 h-5 text-[#0F4C81]" aria-hidden="true" />
+              <h2 className="text-base font-bold text-slate-900">
+                Existencias por Lote y Prioridad de Salida FEFO
+              </h2>
+            </div>
+            <p className="text-xs text-slate-500 mt-1">
+              Ordenado automáticamente por vencimiento más próximo (First Expired, First Out) para prevenir mermas en traspasos.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <label htmlFor="filtro-bodega-fefo" className="text-xs font-semibold text-slate-600">
+              Recinto:
+            </label>
+            <select
+              id="filtro-bodega-fefo"
+              value={bodegaFiltroFefo}
+              onChange={(e) => setBodegaFiltroFefo(e.target.value)}
+              className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-800 bg-white focus:border-[#0F4C81] focus:outline-none"
+            >
+              <option value="TODAS">Todas las bodegas</option>
+              {bodegas.map((b) => (
+                <option key={b.id} value={b.nombre}>
+                  {b.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {/* Banner de sugerencia FEFO destacada */}
+        {loteSugeridoPrimero && (
+          <div className="mx-5 mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs text-amber-950">
+            <div className="flex items-start sm:items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
+              <span>
+                <strong>Sugerencia FEFO para próximo traspaso:</strong> Despachar primero el{' '}
+                <span className="font-mono font-bold underline">
+                  Lote {loteSugeridoPrimero.lote}
+                </span>{' '}
+                ({loteSugeridoPrimero.dispositivo}) con vencimiento el{' '}
+                <strong>
+                  {new Date(`${loteSugeridoPrimero.fechaVencimiento}T00:00:00`).toLocaleDateString('es-CL')}
+                </strong>{' '}
+                ({loteSugeridoPrimero.stockDisponible} un. disponibles).
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1 self-start sm:self-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-200/80 text-amber-950 shrink-0">
+              1° EN SALIR
+            </span>
+          </div>
+        )}
+
+        <div className="overflow-x-auto mt-4">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-y border-slate-200 bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-3 px-5">Prioridad FEFO</th>
+                <th className="py-3 px-4">Dispositivo Médico / GS1</th>
+                <th className="py-3 px-4">Lote</th>
+                <th className="py-3 px-4">Bodega</th>
+                <th className="py-3 px-4">Vencimiento</th>
+                <th className="py-3 px-5 text-right">Stock</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-xs">
+              {lotesOrdenadosFefo.map((item, idx) => {
+                const dias = calcularDiasRestantes(item.fechaVencimiento);
+                const esPrimeroFefo = idx === 0 && item.stockDisponible > 0;
+                const esProximoVencer = dias <= 90;
+
+                return (
+                  <tr
+                    key={item.id}
+                    className={
+                      esPrimeroFefo
+                        ? 'bg-amber-50/50 hover:bg-amber-50/80 transition-colors'
+                        : 'hover:bg-slate-50/80 transition-colors'
+                    }
+                  >
+                    <td className="py-3.5 px-5 whitespace-nowrap">
+                      {esPrimeroFefo ? (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                          ★ SUGERIDO FEFO · 1°
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-600">
+                          Orden #{idx + 1}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <p className="font-semibold text-slate-900">{item.dispositivo}</p>
+                      <p className="font-mono text-[11px] text-slate-400">{item.codigoGs1}</p>
+                    </td>
+                    <td className="py-3.5 px-4 font-mono font-bold text-slate-800">
+                      {item.lote}
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-600">{item.bodegaNombre}</td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-semibold text-slate-800">
+                          {new Date(`${item.fechaVencimiento}T00:00:00`).toLocaleDateString('es-CL')}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            esProximoVencer
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-teal-50 text-teal-800'
+                          }`}
+                        >
+                          {dias} días
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-3.5 px-5 text-right font-mono font-bold text-slate-900">
+                      <span className="inline-flex items-center gap-1">
+                        <PackageCheck className="w-3.5 h-3.5 text-teal-600" />
+                        {item.stockDisponible} un.
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* Modal Nueva Bodega */}
