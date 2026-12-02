@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -57,6 +57,8 @@ interface ErroresFormularioClinico {
   procedimientoUso?: string;
   motivoObservacion?: string;
   cantidadAplicada?: string;
+  dispositivoSolicitud?: string;
+  cantidadSolicitud?: string;
 }
 
 export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
@@ -125,6 +127,20 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
   const [dispositivoSolicitudId, setDispositivoSolicitudId] = useState('');
   const [cantidadSolicitud, setCantidadSolicitud] = useState(10);
 
+  const timeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+    };
+  }, []);
+
+  const mostrarAlerta = (mensaje: string) => {
+    setAlertaFeedback(mensaje);
+    if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+    timeoutRef.current = window.setTimeout(() => setAlertaFeedback(null), 5000);
+  };
+
   const loteActivo = useMemo(
     () => registros.find((r) => r.id === registroSeleccionadoId) || registros[0],
     [registros, registroSeleccionadoId]
@@ -160,8 +176,8 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
     } else if (!motivoObservacion.trim()) {
       nuevosErrores.motivoObservacion =
         estadoFinalForm === 'MERMA'
-          ? 'Detalla la causa de la merma o incidente de esterilidad.'
-          : 'Indica el motivo de no uso y estado del envase sellado.';
+          ? 'Detalle la causa de la merma o incidente de esterilidad.'
+          : 'Indique el motivo de no uso y estado del envase sellado.';
     }
 
     setErrores(nuevosErrores);
@@ -200,40 +216,54 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
     setEpisodioClinico('');
     setProcedimientoUso('');
     setMotivoObservacion('');
+    setCantidadAplicada(1);
     setErrores({});
-    setAlertaFeedback(
+    mostrarAlerta(
       `Trazabilidad NT N.° 226 registrada (${loteActivo.id}): se descontaron ${descuento} un. del stock clínico (Saldo en unidad: ${nuevoStockUnidad} un.).`
     );
     setTabActiva('historial');
-    setTimeout(() => setAlertaFeedback(null), 5000);
   };
 
   const handleEnviarPedidoBodega = (e: React.FormEvent) => {
     e.preventDefault();
+    const nuevosErrores: ErroresFormularioClinico = {};
     const disp = dispositivos.find((d) => String(d.id) === dispositivoSolicitudId);
-    if (!disp) return;
+
+    if (!disp) {
+      nuevosErrores.dispositivoSolicitud = 'Seleccione un insumo clínico del catálogo.';
+    }
+    if (!cantidadSolicitud || cantidadSolicitud < 1) {
+      nuevosErrores.cantidadSolicitud = 'Ingrese una cantidad válida (mínimo 1 unidad).';
+    }
+
+    if (Object.keys(nuevosErrores).length > 0) {
+      setErrores(nuevosErrores);
+      return;
+    }
 
     const nuevoDespachoSimulado: RegistroTrazabilidadClinica = {
       id: `TRZ-226-${Math.floor(1000 + Math.random() * 8999)}`,
       folioBodega: `DSP-BOD-${Math.floor(920 + Math.random() * 79)}`,
       servicioClinico: servicioSolicitud,
-      insumo: disp.nombre,
-      codigoGs1: disp.codigo_gs1 || `0107804650${String(disp.id).padStart(6, '0')}1727123110L26N`,
-      lote: `L26-${disp.id}`,
+      insumo: disp!.nombre,
+      codigoGs1: disp!.codigo_gs1 || `0107804650${String(disp!.id).padStart(6, '0')}1727123110L26N`,
+      lote: `L26-${disp!.id}`,
       cantidadDespachadaBodega: cantidadSolicitud,
       stockDisponibleUnidad: cantidadSolicitud,
       estadoFinal: 'EN_CUSTODIA_SERVICIO',
       fechaRegistro: 'Despachado a unidad ahora',
     };
 
-    setRegistros([nuevoDespachoSimulado, ...registros]);
+    setRegistros((prev) => [nuevoDespachoSimulado, ...prev]);
     setRegistroSeleccionadoId(nuevoDespachoSimulado.id);
+    setCantidadAplicada(1);
     setDispositivoSolicitudId('');
-    setTabActiva('registrar');
-    setAlertaFeedback(
+    setCantidadSolicitud(10);
+    setErrores({});
+    mostrarAlerta(
       `Pedido recibido en ${servicioSolicitud} (${nuevoDespachoSimulado.folioBodega}). Listo para asignar a paciente.`
     );
-    setTimeout(() => setAlertaFeedback(null), 5000);
+    setTabActiva('registrar');
   };
 
   return (
@@ -259,7 +289,10 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
           <div className="flex flex-wrap gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setTabActiva('registrar')}
+              onClick={() => {
+                setTabActiva('registrar');
+                setErrores({});
+              }}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
                 tabActiva === 'registrar'
                   ? 'bg-[#0F4C81] text-white shadow-xs'
@@ -271,7 +304,10 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setTabActiva('historial')}
+              onClick={() => {
+                setTabActiva('historial');
+                setErrores({});
+              }}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
                 tabActiva === 'historial'
                   ? 'bg-[#0F4C81] text-white shadow-xs'
@@ -292,7 +328,10 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setTabActiva('solicitud')}
+              onClick={() => {
+                setTabActiva('solicitud');
+                setErrores({});
+              }}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
                 tabActiva === 'solicitud'
                   ? 'bg-[#0F4C81] text-white shadow-xs'
@@ -351,7 +390,11 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
               <select
                 value={registroSeleccionadoId}
                 onChange={(e) => {
-                  setRegistroSeleccionadoId(e.target.value);
+                  const nextId = e.target.value;
+                  setRegistroSeleccionadoId(nextId);
+                  const nextLote = registros.find((r) => r.id === nextId);
+                  const maxStock = nextLote?.stockDisponibleUnidad ?? 0;
+                  setCantidadAplicada((prev) => (maxStock > 0 ? Math.min(Math.max(1, prev), maxStock) : 1));
                   setErrores({});
                 }}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]"
@@ -682,7 +725,7 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
           <h3 className="text-base font-bold text-slate-800 mb-4">
             Solicitar Reposición de Insumos desde Bodega Central
           </h3>
-          <form onSubmit={handleEnviarPedidoBodega} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <form onSubmit={handleEnviarPedidoBodega} noValidate className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
                 Servicio Clínico Solicitante
@@ -690,7 +733,7 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
               <select
                 value={servicioSolicitud}
                 onChange={(e) => setServicioSolicitud(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#0F4C81]"
               >
                 <option>UCI Adulto - Piso 3</option>
                 <option>Pabellón Central / Quirófano</option>
@@ -702,45 +745,76 @@ export const ClinicoSolicitudView: React.FC<ClinicoSolicitudViewProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                Insumo Clínico
+                Insumo Clínico *
               </label>
               <select
-                required
                 value={dispositivoSolicitudId}
-                onChange={(e) => setDispositivoSolicitudId(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"
+                onChange={(e) => {
+                  setDispositivoSolicitudId(e.target.value);
+                  if (errores.dispositivoSolicitud) {
+                    setErrores({ ...errores, dispositivoSolicitud: undefined });
+                  }
+                }}
+                className={`w-full border rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 ${
+                  errores.dispositivoSolicitud
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500'
+                    : 'border-slate-300 focus:ring-[#0F4C81]'
+                }`}
               >
-                <option value="">-- Seleccione dispositivo --</option>
+                <option value="">Seleccione un dispositivo...</option>
                 {dispositivos.map((d) => (
-                  <option key={d.id} value={d.id}>
+                  <option key={d.id} value={String(d.id)}>
                     {d.nombre}
+                    {typeof d.stock_actual === 'number' ? ` (Bodega: ${d.stock_actual} un.)` : ''}
                   </option>
                 ))}
               </select>
+              {errores.dispositivoSolicitud && (
+                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-rose-600">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{errores.dispositivoSolicitud}</span>
+                </p>
+              )}
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">
-                Cantidad Requerida
+                Cantidad a Solicitar *
               </label>
               <input
                 type="number"
                 min={1}
-                max={200}
-                required
                 value={cantidadSolicitud}
-                onChange={(e) => setCantidadSolicitud(Number(e.target.value))}
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"
+                onChange={(e) => {
+                  setCantidadSolicitud(Number(e.target.value));
+                  if (errores.cantidadSolicitud) {
+                    setErrores({ ...errores, cantidadSolicitud: undefined });
+                  }
+                }}
+                className={`w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 ${
+                  errores.cantidadSolicitud
+                    ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500'
+                    : 'border-slate-300 focus:ring-[#0F4C81]'
+                }`}
               />
+              {errores.cantidadSolicitud && (
+                <p className="mt-1 flex items-center gap-1 text-xs font-medium text-rose-600">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{errores.cantidadSolicitud}</span>
+                </p>
+              )}
             </div>
 
-            <div className="md:col-span-3 flex justify-end">
+            <div className="md:col-span-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 mt-1 border-t border-slate-100">
+              <p className="text-xs text-slate-500">
+                Solicitante: <strong>{userName}</strong> · Genera folio de despacho y saldo inicial en unidad.
+              </p>
               <button
                 type="submit"
-                className="inline-flex items-center gap-2 bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm px-5 py-2.5 rounded-lg"
+                className="inline-flex items-center justify-center gap-2 bg-[#0F4C81] hover:bg-[#0B3B66] text-white font-semibold text-sm px-5 py-2.5 rounded-lg transition-colors"
               >
                 <Send className="w-4 h-4" />
-                Solicitar Despacho a Bodega
+                Enviar Pedido a Bodega
               </button>
             </div>
           </form>
