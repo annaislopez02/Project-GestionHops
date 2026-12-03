@@ -5,9 +5,9 @@ import {
   Building2,
   Eye,
   EyeOff,
+  FileCheck2,
   Loader2,
   Lock,
-  ScanBarcode,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
@@ -20,6 +20,8 @@ interface LoginViewProps {
   onLoginSuccess: (token: string, user: JwtPayload) => void;
   sessionExpiredMessage?: string | null;
 }
+
+const HOSPITAL_DEIS = '107100'; // Código DEIS de 6 dígitos: Hospital Dr. Gustavo Fricke
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
@@ -127,7 +129,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Hospital Dr. Gustavo Fricke
             </p>
             <p className="text-xs text-slate-200">
-              Viña del Mar · Red Asistencial SSVQ
+              Cód. DEIS: <span className="font-mono font-semibold text-teal-200">{HOSPITAL_DEIS}</span> · Viña del Mar · SSVQ
             </p>
           </div>
         </div>
@@ -140,18 +142,19 @@ export const LoginView: React.FC<LoginViewProps> = ({
             Trazabilidad integral de insumos y dispositivos médicos.
           </h1>
           <p className="mt-4 text-sm sm:text-base text-slate-200 leading-relaxed">
-            Plataforma institucional para el registro auditado de ingresos, salidas
-            y traspasos entre bodegas clínicas mediante lectura estándar GS1.
+            Plataforma institucional para el registro auditado de recepción,
+            almacenamiento y uso clínico bajo la Norma Técnica N.° 247, control
+            sanitario ISP, UDI, lote y serie.
           </p>
 
           <dl className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 border-t border-white/20">
             <div>
               <dt className="flex items-center gap-2 text-xs font-medium text-teal-200">
-                <ScanBarcode className="w-4 h-4 shrink-0" aria-hidden="true" />
-                Estándar GS1
+                <FileCheck2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                Norma N.° 247 / ISP
               </dt>
               <dd className="mt-1 text-sm font-semibold text-white">
-                Lectura directa
+                UDI, Lote y Serie
               </dd>
             </div>
             <div>
@@ -166,7 +169,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <div>
               <dt className="flex items-center gap-2 text-xs font-medium text-teal-200">
                 <UserCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                Stock Crítico
+                Prioridad FEFO
               </dt>
               <dd className="mt-1 text-sm font-semibold text-white">
                 Alertas en vivo
@@ -187,7 +190,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
           <div className="mb-8">
             <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F4C81] mb-2">
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-              Portal Institucional
+              Portal Institucional · DEIS {HOSPITAL_DEIS}
             </span>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900">
               Gestionhops
